@@ -1,0 +1,7 @@
+# pnpm 11 runs a dependency's install scripts only when it's allowed here.
+allowBuilds:
+  '@parcel/watcher': true # Tailwind's file watcher
+  esbuild: true # Vite and tsx
+  # Tinylicious's on-disk database. It has no Windows ARM64 binary and would need Visual Studio to build.
+  # Tinylicious keeps its database in memory without it, and the canvas server saves canvases to data/ itself.
+  classic-level: false
