@@ -17,6 +17,7 @@ import {
 } from "@fluidframework/tree-agent/alpha";
 import { domainHints } from "../src/constants/domainHints.js";
 import type { App } from "../src/schema/appSchema.js";
+import { describeEdit, readCompactCanvas, takeSnapshot } from "./canvasSummary.js";
 
 /** The edit tool's name, as tree-agent's prompt mentions it. It matches the MCP tool's name. */
 export const EDIT_TOOL_NAME = "edit_canvas";
@@ -82,14 +83,22 @@ export function getCanvasGuide(view: TreeViewAlpha<typeof App>): Promise<string>
 	return cachedGuide;
 }
 
-/** Returns the canvas's current state, as tree-agent shows it to a model. */
-export async function readCanvasState(view: TreeViewAlpha<typeof App>): Promise<string> {
-	return (await getCanvasPrompt(view)).state;
+/**
+ * Returns the canvas's current state in a compact form (see canvasSummary.ts). tree-agent's own view of the
+ * state can run to hundreds of thousands of characters, more than a tool result can carry.
+ *
+ * @param itemIds - Only these top-level items, in full.
+ */
+export function readCanvasState(
+	view: TreeViewAlpha<typeof App>,
+	itemIds?: readonly string[]
+): string {
+	return readCompactCanvas(view, itemIds);
 }
 
 /** The outcome of {@link editCanvas}. */
 export type EditResult =
-	| { readonly succeeded: true; readonly state: string }
+	| { readonly succeeded: true; readonly changes: string }
 	| { readonly succeeded: false; readonly error: string };
 
 type GeneratedFunction = (context: unknown) => unknown;
@@ -119,8 +128,45 @@ export async function editCanvas(
 			error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
 		};
 	}
+	const before = takeSnapshot(view);
 	view.merge(fork);
-	return { succeeded: true, state: await readCanvasState(view) };
+	return { succeeded: true, changes: describeEdit(view, before) };
+}
+
+/** The most characters a query result returns. */
+const MAX_QUERY_RESULT_CHARACTERS = 20_000;
+
+/**
+ * Runs Claude's read-only code against a throwaway fork and returns what it returns, as JSON. Nothing it does
+ * reaches the canvas. For details the compact view leaves out, such as per-character text formatting.
+ *
+ * @param code - The body of a function of `context` that returns the answer. It may be async.
+ */
+export async function queryCanvas(
+	view: TreeViewAlpha<typeof App>,
+	code: string
+): Promise<EditResult> {
+	const fork = view.fork();
+	try {
+		// eslint-disable-next-line @typescript-eslint/no-implied-eval -- Running model-written queries is the tool's purpose.
+		const run = new Function("context", code) as GeneratedFunction;
+		const answer = await run(createContext(fork));
+		const json = JSON.stringify(answer, undefined, 1) ?? "undefined";
+		return {
+			succeeded: true,
+			changes:
+				json.length > MAX_QUERY_RESULT_CHARACTERS
+					? `${json.slice(0, MAX_QUERY_RESULT_CHARACTERS)}\n[cut at ${MAX_QUERY_RESULT_CHARACTERS} of ${json.length} characters; return less]`
+					: json,
+		};
+	} catch (error) {
+		return {
+			succeeded: false,
+			error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+		};
+	} finally {
+		fork.dispose();
+	}
 }
 
 /**

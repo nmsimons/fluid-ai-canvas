@@ -9,7 +9,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { editCanvas, getCanvasGuide, readCanvasState, EDIT_TOOL_NAME } from "./canvasTools.js";
+import {
+	queryCanvas,
+	editCanvas,
+	getCanvasGuide,
+	readCanvasState,
+	EDIT_TOOL_NAME,
+} from "./canvasTools.js";
 import type { CanvasStore } from "./canvasStore.js";
 
 /** The MCP server's name. Claude Code names its tools `mcp__canvas__<tool>`. */
@@ -17,8 +23,9 @@ export const MCP_SERVER_NAME = "canvas";
 
 const SERVER_INSTRUCTIONS = `Tools for collaborative whiteboard canvases (sticky notes, shapes, text, tables, connections, comments, ink).
 Everyone with a canvas open in the browser sees your edits live.
-Workflow: call list_canvases (or create_canvas) to get a canvas key, call get_canvas_guide once to learn the data model and how to write edits, call read_canvas to see the current content, then call ${EDIT_TOOL_NAME} with JavaScript that changes it. Each ${EDIT_TOOL_NAME} call returns the new state.
+Workflow: call list_canvases (or create_canvas) to get a canvas key, call get_canvas_guide once to learn the data model and how to write edits, call read_canvas to see the current content, then call ${EDIT_TOOL_NAME} with JavaScript that changes it. Each ${EDIT_TOOL_NAME} call returns what changed (items added, changed and removed); call read_canvas again only if you need more detail.
 Sign your work as Claude: wherever the guide creates a User (its examples use "AI"), use context.create.User({ id: "claude", name: "Claude" }), a fresh one for each create call.
+To check something the compact view leaves out (such as text formatting), call query_canvas with code that returns the answer; never throw from ${EDIT_TOOL_NAME} to inspect the canvas.
 To take back your own changes, call undo_claude_edits.`;
 
 const canvasKey = z.string().describe("The canvas's key, from list_canvases or create_canvas.");
@@ -94,14 +101,23 @@ export function createCanvasMcpServer(store: CanvasStore, appUrl: string): McpSe
 		{
 			title: "Read a canvas",
 			description:
-				"Returns the canvas's current content as JSON, including other people's latest changes.",
-			inputSchema: { key: canvasKey },
+				"Returns the canvas's current content as compact JSON, including other people's latest changes: text as plain strings, ink strokes summarized. A large canvas comes back as an outline of its items; pass itemIds to see those items in full.",
+			inputSchema: {
+				key: canvasKey,
+				itemIds: z
+					.array(z.string())
+					.max(100)
+					.optional()
+					.describe(
+						"Only these top-level items (ids from an outline or an edit's result), in full."
+					),
+			},
 			annotations: { readOnlyHint: true },
 		},
-		async ({ key }) =>
+		async ({ key, itemIds }) =>
 			runTool(async () => {
 				const { entry, view } = await store.open(key);
-				return textResult(`Canvas "${entry.name}".\n\n${await readCanvasState(view)}`);
+				return textResult(`Canvas "${entry.name}".\n\n${readCanvasState(view, itemIds)}`);
 			})
 	);
 
@@ -109,7 +125,7 @@ export function createCanvasMcpServer(store: CanvasStore, appUrl: string): McpSe
 		EDIT_TOOL_NAME,
 		{
 			title: "Edit a canvas",
-			description: `Runs JavaScript that edits the canvas, as get_canvas_guide describes: the body of a function with a \`context\` parameter (context.root, context.create, context.is, ...). It may use await. If it throws, nothing changes and you get the error. On success, everyone sees the change and you get the new state.`,
+			description: `Runs JavaScript that edits the canvas, as get_canvas_guide describes: the body of a function with a \`context\` parameter (context.root, context.create, context.is, ...). It may use await. If it throws, nothing changes and you get the error. On success, everyone sees the change and you get a summary of what changed.`,
 			inputSchema: {
 				key: canvasKey,
 				code: z.string().min(1).describe("The function body to run."),
@@ -121,11 +137,35 @@ export function createCanvasMcpServer(store: CanvasStore, appUrl: string): McpSe
 				const { view } = await store.open(key);
 				const result = await store.edits.record(view, () => editCanvas(view, code));
 				return result.succeeded
-					? textResult(`The edit succeeded. ${result.state}`)
+					? textResult(`The edit succeeded and everyone can see it.\n${result.changes}`)
 					: textResult(
 							`The code threw, so the canvas is unchanged. Fix the code and try again. ${result.error}`,
 							true
 						);
+			})
+	);
+
+	server.registerTool(
+		"query_canvas",
+		{
+			title: "Query a canvas",
+			description: `Runs read-only JavaScript against a throwaway copy of the canvas and returns its return value as JSON: the body of a function with a \`context\` parameter, like ${EDIT_TOOL_NAME}'s, that returns the answer. Nothing it changes reaches the canvas. Use it for details read_canvas leaves out, such as per-character text formatting (textContent.content[i].format).`,
+			inputSchema: {
+				key: canvasKey,
+				code: z
+					.string()
+					.min(1)
+					.describe("The function body to run; it should return the answer."),
+			},
+			annotations: { readOnlyHint: true },
+		},
+		async ({ key, code }) =>
+			runTool(async () => {
+				const { view } = await store.open(key);
+				const result = await queryCanvas(view, code);
+				return result.succeeded
+					? textResult(result.changes)
+					: textResult(`The query threw: ${result.error}`, true);
 			})
 	);
 
@@ -153,7 +193,7 @@ export function createCanvasMcpServer(store: CanvasStore, appUrl: string): McpSe
 				return textResult(
 					undone === 0
 						? "There were no edits of yours to undo."
-						: `Undid ${undone} edit(s). ${await readCanvasState(view)}`
+						: `Undid ${undone} edit(s). The canvas now has ${view.root.items.length} top-level items and ${view.root.inks.length} ink strokes.`
 				);
 			})
 	);

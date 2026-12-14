@@ -65,6 +65,7 @@ const TOOL_LABELS: Readonly<Record<string, readonly [running: string, finished: 
 	read_canvas: ["Reading the canvas", "Read the canvas"],
 	edit_canvas: ["Editing the canvas", "Edited the canvas"],
 	get_canvas_guide: ["Reading the editing guide", "Read the editing guide"],
+	query_canvas: ["Checking the canvas", "Checked the canvas"],
 	undo_claude_edits: ["Undoing changes", "Undid changes"],
 	list_canvases: ["Listing canvases", "Listed canvases"],
 	create_canvas: ["Creating a canvas", "Created a canvas"],

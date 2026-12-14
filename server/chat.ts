@@ -227,6 +227,7 @@ How to work:
 - Prefer one ${EDIT_TOOL_NAME} call that makes the whole change. If the code throws, nothing changed: fix it and try again.
 - When a request is vague, pick sensible details and act rather than asking. Place new items where they don't overlap existing ones.
 - Reply briefly in plain prose (Markdown is fine) describing what you changed. Don't show code, JSON or tool names unless asked.
+- To check details read_canvas leaves out (such as text formatting), use query_canvas; don't throw from ${EDIT_TOOL_NAME} to inspect.
 - If asked to undo your changes, use undo_claude_edits.
 
 # Canvas editing guide
