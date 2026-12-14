@@ -25,7 +25,7 @@ const SERVER_INSTRUCTIONS = `Tools for collaborative whiteboard canvases (sticky
 Everyone with a canvas open in the browser sees your edits live.
 Workflow: call list_canvases (or create_canvas) to get a canvas key, call get_canvas_guide once to learn the data model and how to write edits, call read_canvas to see the current content, then call ${EDIT_TOOL_NAME} with JavaScript that changes it. Each ${EDIT_TOOL_NAME} call returns what changed (items added, changed and removed); call read_canvas again only if you need more detail.
 Sign your work as Claude: wherever the guide creates a User (its examples use "AI"), use context.create.User({ id: "claude", name: "Claude" }), a fresh one for each create call.
-To check something the compact view leaves out (such as text formatting), call query_canvas with code that returns the answer; never throw from ${EDIT_TOOL_NAME} to inspect the canvas.
+Never throw an error on purpose from ${EDIT_TOOL_NAME}, whether to inspect the canvas, check counts or dry-run code: the person sees every failed edit in their chat, and it looks like a failure. To inspect or test, use query_canvas, which runs on a throwaway copy and returns whatever your code returns; you can run your planned edit code there and return a summary. Then make the change in one clean ${EDIT_TOOL_NAME} call.
 To take back your own changes, call undo_claude_edits.`;
 
 const canvasKey = z.string().describe("The canvas's key, from list_canvases or create_canvas.");
@@ -125,7 +125,7 @@ export function createCanvasMcpServer(store: CanvasStore, appUrl: string): McpSe
 		EDIT_TOOL_NAME,
 		{
 			title: "Edit a canvas",
-			description: `Runs JavaScript that edits the canvas, as get_canvas_guide describes: the body of a function with a \`context\` parameter (context.root, context.create, context.is, ...). It may use await. If it throws, nothing changes and you get the error. On success, everyone sees the change and you get a summary of what changed.`,
+			description: `Runs JavaScript that edits the canvas, as get_canvas_guide describes: the body of a function with a \`context\` parameter (context.root, context.create, context.is, ...). It may use await. Only throw by accident: never throw on purpose to inspect or dry-run (use query_canvas for that), because every failed edit shows in the person's chat. If it throws, nothing changes and you get the error. On success, everyone sees the change and you get a summary of what changed.`,
 			inputSchema: {
 				key: canvasKey,
 				code: z.string().min(1).describe("The function body to run."),
@@ -149,7 +149,7 @@ export function createCanvasMcpServer(store: CanvasStore, appUrl: string): McpSe
 		"query_canvas",
 		{
 			title: "Query a canvas",
-			description: `Runs read-only JavaScript against a throwaway copy of the canvas and returns its return value as JSON: the body of a function with a \`context\` parameter, like ${EDIT_TOOL_NAME}'s, that returns the answer. Nothing it changes reaches the canvas. Use it for details read_canvas leaves out, such as per-character text formatting (textContent.content[i].format).`,
+			description: `Runs read-only JavaScript against a throwaway copy of the canvas and returns its return value as JSON: the body of a function with a \`context\` parameter, like ${EDIT_TOOL_NAME}'s, that returns the answer. Nothing it changes reaches the canvas, and it never shows as a failed edit. Use it to inspect details read_canvas leaves out, such as per-character text formatting (textContent.content[i].format), and to test edit code before running it for real: run the code, then return what you want to check.`,
 			inputSchema: {
 				key: canvasKey,
 				code: z
