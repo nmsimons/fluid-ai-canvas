@@ -74,6 +74,9 @@ import { PaneContext } from "../../contexts/PaneContext.js";
 import { flattenItems } from "../../../utils/flattenItems.js";
 import { smoothAndSimplifyInkPoints } from "../../utils/inkSmoothing.js";
 
+/** How far the ink shadow's filter region reaches from the canvas origin, in canvas units, in every direction. */
+const INK_FILTER_EXTENT = 1_000_000;
+
 type MarqueeDragState = {
 	pointerId: number;
 	origin: { x: number; y: number };
@@ -712,7 +715,19 @@ export function Canvas(props: {
 			>
 				{/* SVG filter definitions */}
 				<defs>
-					<filter id="inkShadow" x="-40%" y="-40%" width="180%" height="180%">
+					{/*
+					 * The region is in canvas units, not a share of each stroke's box: that box leaves out the
+					 * stroke's width, so a perfectly horizontal or vertical stroke has a box 0 units tall or wide,
+					 * which gave the filter no area and hid the stroke entirely.
+					 */}
+					<filter
+						id="inkShadow"
+						filterUnits="userSpaceOnUse"
+						x={-INK_FILTER_EXTENT}
+						y={-INK_FILTER_EXTENT}
+						width={2 * INK_FILTER_EXTENT}
+						height={2 * INK_FILTER_EXTENT}
+					>
 						<feDropShadow dx="3" dy="3" stdDeviation="10" floodOpacity="0.25" />
 					</filter>
 				</defs>

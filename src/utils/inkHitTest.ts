@@ -21,19 +21,19 @@ export function testInkStrokeHit(
 	const bb = stroke.bbox;
 	if (!bb) return false;
 
-	// Quick bbox check first
-	if (
-		point.x < bb.x - radius ||
-		point.x > bb.x + bb.w + radius ||
-		point.y < bb.y - radius ||
-		point.y > bb.y + bb.h + radius
-	) {
-		return false;
-	}
-
 	const pts = Array.from(stroke.simplified ?? stroke.points) as InkPoint[];
 	const strokeHalf = (stroke.style?.strokeWidth ?? 4) / 2;
 	const maxDist = strokeHalf + radius;
+
+	// Quick bbox check first. The box covers only the points, so widen it by half the stroke's width too.
+	if (
+		point.x < bb.x - maxDist ||
+		point.x > bb.x + bb.w + maxDist ||
+		point.y < bb.y - maxDist ||
+		point.y > bb.y + bb.h + maxDist
+	) {
+		return false;
+	}
 	const maxDist2 = maxDist * maxDist;
 
 	// Test each line segment
