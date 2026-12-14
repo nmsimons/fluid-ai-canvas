@@ -3,6 +3,7 @@
  * Licensed under the MIT License.
  */
 
+import { OLDEST_SUPPORTED_CLIENT } from "./fluidVersion.js";
 import { AzureClient, AzureContainerServices } from "@fluidframework/azure-client";
 import { ContainerSchema, IFluidContainer } from "fluid-framework";
 import { OdspClient, OdspContainerServices } from "@fluidframework/odsp-client/beta";
@@ -28,21 +29,21 @@ export async function loadFluidData<T extends ContainerSchema>(
 	if (client instanceof AzureClient) {
 		if (containerId.length === 0) {
 			// A detached container lets the app initialize data before attaching it.
-			({ container, services } = await client.createContainer(containerSchema, "2.0.0"));
+			({ container, services } = await client.createContainer(containerSchema, OLDEST_SUPPORTED_CLIENT));
 		} else {
 			({ container, services } = await client.getContainer(
 				containerId,
 				containerSchema,
-				"2.0.0"
+				OLDEST_SUPPORTED_CLIENT
 			));
 		}
 	} else if (containerId.length === 0) {
-		({ container, services } = await client.createContainer(containerSchema, "2.0.0"));
+		({ container, services } = await client.createContainer(containerSchema, OLDEST_SUPPORTED_CLIENT));
 	} else {
 		({ container, services } = await client.getContainer(
 			containerId,
 			containerSchema,
-			"2.0.0"
+			OLDEST_SUPPORTED_CLIENT
 		));
 	}
 

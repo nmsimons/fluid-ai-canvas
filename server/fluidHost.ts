@@ -12,9 +12,10 @@ import { TreeAlpha, type TreeViewAlpha } from "@fluidframework/tree/alpha";
 import { App, appTreeConfiguration, Items } from "../src/schema/appSchema.js";
 import { containerSchema } from "../src/schema/containerSchema.js";
 import { InsecureTokenProvider } from "../src/infra/azure/azureTokenProvider.js";
+import { OLDEST_SUPPORTED_CLIENT } from "../src/infra/fluidVersion.js";
 
-/** The Fluid compatibility mode the browser app uses; the server must match it. */
-const COMPATIBILITY_MODE = "2.0.0";
+/** The oldest Fluid client that may join; the browser app uses the same setting. */
+const COMPATIBILITY_MODE = OLDEST_SUPPORTED_CLIENT;
 
 /** The identity the server's edits and presence carry. */
 export const CLAUDE_USER = { id: "claude", name: "Claude" } as const;
