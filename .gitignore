@@ -7,7 +7,8 @@ pnpm-debug.log*
 
 # Other package manager files (using npm)
 yarn.lock
-# pnpm-lock.yaml is committed: this project uses pnpm.
+# The lockfile is not committed: it records whichever registry each machine installs from.
+pnpm-lock.yaml
 .yarn/
 .pnpm/
 .pnp.*
