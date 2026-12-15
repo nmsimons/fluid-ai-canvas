@@ -91,7 +91,7 @@
 		"globals": "^15.13.0",
 		"playwright": "^1.49.0",
 		"prettier": "^3.4.2",
-		"rollup-plugin-visualizer": "^6.0.3",
+		"rollup-plugin-visualizer": "^7.3.0",
 		"tailwindcss": "^4.0.9",
 		"tinylicious": "^7.0.1",
 		"ts-loader": "^9.5.2",
